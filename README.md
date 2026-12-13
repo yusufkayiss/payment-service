@@ -44,8 +44,11 @@ graph TD
     Listener --> Tx
     OutboxTable -->|"Poll (status, created_at)"| Relay["OutboxRelayService<br/>(@Scheduled Relay)"]
 
-    Relay -->|"payment.completed"| CompletedQ["payment.completed.queue<br/>(Order Confirmed Flow)"]
-    Relay -->|"payment.failed"| FailedQ["payment.failed.queue<br/>(Saga Stock Compensation)"]
+    Relay -->|"payment.completed"| CompletedQ["payment.completed.queue"]
+    Relay -->|"payment.failed"| FailedQ["payment.failed.queue"]
+
+    CompletedQ -->|"Confirm Order"| CoreSync["ecommerce-core-api :8081<br/>Order Status & Saga Rollback"]
+    FailedQ -->|"Compensate Stock"| CoreSync
 
     style Tx fill:#161b22,stroke:#30363d,stroke-width:1.5px,color:#e6edf3
     style DLX fill:#4c1d1d,stroke:#ef4444,color:#fff
@@ -147,8 +150,11 @@ graph TD
     Listener --> Tx
     OutboxTable -->|"Tarama (status, created_at)"| Relay["OutboxRelayService<br/>(@Scheduled Relay)"]
 
-    Relay -->|"payment.completed"| CompletedQ["payment.completed.queue<br/>(Sipariş Onay Akışı)"]
-    Relay -->|"payment.failed"| FailedQ["payment.failed.queue<br/>(Saga Stok Telafi Akışı)"]
+    Relay -->|"payment.completed"| CompletedQ["payment.completed.queue"]
+    Relay -->|"payment.failed"| FailedQ["payment.failed.queue"]
+
+    CompletedQ -->|"Sipariş Onayı"| CoreSync["ecommerce-core-api :8081<br/>Sipariş Durumu & Saga Stok Telafisi"]
+    FailedQ -->|"Stok Geri Alımı"| CoreSync
 
     style Tx fill:#161b22,stroke:#30363d,stroke-width:1.5px,color:#e6edf3
     style DLX fill:#4c1d1d,stroke:#ef4444,color:#fff
