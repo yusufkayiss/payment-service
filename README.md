@@ -53,11 +53,11 @@ Event-driven payment processing microservice for the **E-Commerce Microservices 
 
 ### RabbitMQ Messaging Topology (`RabbitMQConfig`)
 
-| Direction | Exchange | Queue | Routing Key | DLX / Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| **Consume** | `order.exchange` | `order.created.queue` | `order.created.routingKey` | Routes failures to `order.dlx`<br>(`order.created.dlq.routingKey`) |
-| **Publish** | `payment.exchange` | `payment.completed.queue` | `payment.completed` | Published via Outbox relay on payment success |
-| **Publish** | `payment.exchange` | `payment.failed.queue` | `payment.failed` | Triggers Saga stock rollback in `ecommerce-core-api` |
+| Direction | Exchange & Routing Key | Queue | DLX / Notes |
+| :--- | :--- | :--- | :--- |
+| **Consume** | `order.exchange`<br>`order.created.routingKey` | `order.created.queue` | Routes failures to `order.dlx`<br>(`order.created.dlq.routingKey`) |
+| **Publish** | `payment.exchange`<br>`payment.completed` | `payment.completed.queue` | Published via Outbox relay on payment success |
+| **Publish** | `payment.exchange`<br>`payment.failed` | `payment.failed.queue` | Triggers Saga stock rollback in `ecommerce-core-api` |
 
 - **Serialization & Tracing:** Uses `Jackson2JsonMessageConverter` (ISO-8601 timestamps, inferred type precedence) and Micrometer observation-enabled `RabbitTemplate`.
 
@@ -126,11 +126,11 @@ mvn spring-boot:run
 
 ### RabbitMQ Mesajlaşma Topolojisi (`RabbitMQConfig`)
 
-| Yön | Exchange | Kuyruk | Routing Key | DLX / Açıklama |
-| :--- | :--- | :--- | :--- | :--- |
-| **Tüketim** | `order.exchange` | `order.created.queue` | `order.created.routingKey` | Hatalı mesajları `order.dlx` üzerine<br>(`order.created.dlq.routingKey`) yönlendirir |
-| **Yayın** | `payment.exchange` | `payment.completed.queue` | `payment.completed` | Ödeme onaylandığında Outbox relay tarafından yayınlanır |
-| **Yayın** | `payment.exchange` | `payment.failed.queue` | `payment.failed` | `ecommerce-core-api` tarafında Saga stok geri alımını tetikler |
+| Yön | Exchange & Routing Key | Kuyruk | DLX / Açıklama |
+| :--- | :--- | :--- | :--- |
+| **Tüketim** | `order.exchange`<br>`order.created.routingKey` | `order.created.queue` | Hatalı mesajları `order.dlx` üzerine<br>(`order.created.dlq.routingKey`) yönlendirir |
+| **Yayın** | `payment.exchange`<br>`payment.completed` | `payment.completed.queue` | Ödeme onaylandığında Outbox relay tarafından yayınlanır |
+| **Yayın** | `payment.exchange`<br>`payment.failed` | `payment.failed.queue` | `ecommerce-core-api` tarafında Saga stok geri alımını tetikler |
 
 - **Serileştirme & İzleme:** ISO-8601 tarih formatlı `Jackson2JsonMessageConverter` ve Micrometer gözlemlenebilirliği (observation) etkin `RabbitTemplate` kullanılır.
 
