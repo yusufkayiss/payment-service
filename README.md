@@ -97,7 +97,7 @@ Event-driven payment processing microservice for the **E-Commerce Microservices 
 #### Run Locally
 
 ```bash
-git clone [https://github.com/yusufkayiss/payment-service.git](https://github.com/yusufkayiss/payment-service.git)
+git clone https://github.com/yusufkayiss/payment-service.git
 cd payment-service
 
 # Build and run tests
@@ -169,7 +169,7 @@ mvn spring-boot:run
 #### Lokal Ortamda Çalıştırma
 
 ```bash
-git clone [https://github.com/yusufkayiss/payment-service.git](https://github.com/yusufkayiss/payment-service.git)
+git clone https://github.com/yusufkayiss/payment-service.git
 cd payment-service
 
 # Derleme ve testler
