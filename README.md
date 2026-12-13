@@ -105,7 +105,7 @@ graph TD
 #### Run Locally
 
 ```bash
-git clone [https://github.com/yusufkayiss/payment-service.git](https://github.com/yusufkayiss/payment-service.git)
+git clone https://github.com/yusufkayiss/payment-service.git
 cd payment-service
 
 # Build and run tests
@@ -211,7 +211,7 @@ graph TD
 #### Lokal Ortamda Çalıştırma
 
 ```bash
-git clone [https://github.com/yusufkayiss/payment-service.git](https://github.com/yusufkayiss/payment-service.git)
+git clone https://github.com/yusufkayiss/payment-service.git
 cd payment-service
 
 # Derleme ve testler
