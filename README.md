@@ -1,4 +1,4 @@
-# 💳 Payment Microservice (`payment-service`)
+# Payment Microservice (`payment-service`)
 
 [![Java CI with Maven](https://github.com/yusufkayiss/payment-service/actions/workflows/maven.yml/badge.svg?branch=main)](https://github.com/yusufkayiss/payment-service/actions/workflows/maven.yml)
 ![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)
@@ -11,13 +11,13 @@ Event-driven payment processing microservice for the **E-Commerce Microservices 
 
 ---
 
-## 🌐 English
+## English
 
-### 🚀 Overview
+### Overview
 
 `payment-service` handles asynchronous payment execution triggered by order creation events across the distributed e-commerce architecture. To eliminate dual-write inconsistencies between the database and message broker, it persists payment state transitions and outgoing domain events atomically within a single local PostgreSQL transaction using the **Transactional Outbox** pattern, while a scheduled relay reliably publishes events to **RabbitMQ** to drive forward progress or **Saga compensation**.
 
-### 🧩 Microservices Ecosystem
+### Microservices Ecosystem
 
 | Service | Repository | Port | Stack | Responsibility |
 | :--- | :--- | :---: | :--- | :--- |
@@ -26,7 +26,7 @@ Event-driven payment processing microservice for the **E-Commerce Microservices 
 | **Payment Service** | **`payment-service`** *(this repo)* | **`8083`** | **Java 21, Spring Boot 3.2, PostgreSQL, Flyway, RabbitMQ, Redis** | **Idempotent payment processing, Transactional Outbox, Saga compensation** |
 | **Notification Service** | [`notification-service`](https://github.com/yusufkayiss/notification-service) | `8082` | Java 21, Spring Boot, RabbitMQ, Docker | Asynchronous event consumer for order & payment notifications |
 
-### 🔄 Event-Driven Saga & Outbox Flow
+### Event-Driven Saga & Outbox Flow
 
 ```text
 [ecommerce-core-api]
@@ -51,22 +51,22 @@ Event-driven payment processing microservice for the **E-Commerce Microservices 
               (Order Confirmed Flow)                 (Saga Stock Compensation)
 ```
 
-### 🐇 RabbitMQ Messaging Topology (`RabbitMQConfig`)
+### RabbitMQ Messaging Topology (`RabbitMQConfig`)
 
 | Direction | Exchange | Queue | Routing Key | DLX / Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Consume** | `order.exchange` | `order.created.queue` | `order.created.routingKey` | Routes failures to `order.dlx` (`order.created.dlq.routingKey`) |
+| **Consume** | `order.exchange` | `order.created.queue` | `order.created.routingKey` | Routes failures to `order.dlx`<br>(`order.created.dlq.routingKey`) |
 | **Publish** | `payment.exchange` | `payment.completed.queue` | `payment.completed` | Published via Outbox relay on payment success |
 | **Publish** | `payment.exchange` | `payment.failed.queue` | `payment.failed` | Triggers Saga stock rollback in `ecommerce-core-api` |
 
 - **Serialization & Tracing:** Uses `Jackson2JsonMessageConverter` (ISO-8601 timestamps, inferred type precedence) and Micrometer observation-enabled `RabbitTemplate`.
 
-### 🗄️ Database Schema (`V1__init_payment_schema.sql`)
+### Database Schema (`V1__init_payment_schema.sql`)
 
 - **`payments`:** Stores `order_id` (`BIGINT NOT NULL UNIQUE` for DB-level idempotency), `user_email`, `amount`, `status`, `provider_reference`, `failure_reason`, and audit timestamps (indexed on `status`).
 - **`outbox_events`:** Stores `aggregate_type`, `aggregate_id`, `event_type`, `exchange_name`, `routing_key`, `payload`, `trace_context`, `status`, `retry_count`, `last_error`, `created_at`, and `published_at` (composite index on `(status, created_at)` for fast polling).
 
-### ✨ Key Engineering Highlights
+### Key Engineering Highlights
 
 - **Transactional Outbox Pattern (`OutboxEvent` & `OutboxRelayService`):** Guarantees at-least-once event delivery by writing `PaymentCompletedEvent` and `PaymentFailedEvent` into `outbox_events` inside the same ACID transaction as the `Payment` entity, decoupled from broker availability via a `@EnableScheduling` background relay with retry tracking.
 - **Saga Choreography & Compensation:** Emits `PaymentFailedEvent` on declined or failed transactions so upstream services (`ecommerce-core-api`) automatically roll back reserved inventory and mark orders as cancelled.
@@ -74,7 +74,7 @@ Event-driven payment processing microservice for the **E-Commerce Microservices 
 - **Database Schema Governance:** Managed with **Flyway** (`V1__init_payment_schema.sql`) and strict Hibernate validation (`ddl-auto: validate`, `open-in-view: false`).
 - **Production Observability:** Exposes `/actuator/health`, `/actuator/info`, and `/actuator/prometheus` metrics via Micrometer, with configurable Brave/Zipkin distributed tracing.
 
-### ⚙️ Configuration & Environment Variables
+### Configuration & Environment Variables
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
@@ -88,7 +88,7 @@ Event-driven payment processing microservice for the **E-Commerce Microservices 
 | `REDIS_HOST` | `localhost` | Redis host |
 | `REDIS_PORT` | `6379` | Redis port |
 
-### 🛠️ Getting Started
+### Getting Started
 
 #### Prerequisites
 - **Java 21+** & **Maven 3.9+**
@@ -110,13 +110,13 @@ mvn spring-boot:run
 
 ---
 
-## 📍 Türkçe
+## Türkçe
 
-### 🚀 Genel Bakış
+### Genel Bakış
 
 `payment-service`, dağıtık e-ticaret mikroservis mimarisinde sipariş oluşturma olaylarını (`OrderCreatedEvent`) asenkron olarak dinleyip ödeme süreçlerini yöneten servistir. Veritabanı ile mesaj kuyruğu (RabbitMQ) arasında oluşabilecek veri tutarsızlıklarını (dual-write problemini) önlemek amacıyla **Transactional Outbox** desenini kullanır; ödeme kaydı ve yayınlanacak olay tek bir PostgreSQL ACID transaction'ı içinde yazılır ve zamanlanmış relay mekanizması ile kuyruğa aktarılır.
 
-### 🔄 Olay Güdümlü Saga & Outbox Akışı
+### Olay Güdümlü Saga & Outbox Akışı
 
 1. **Olay Dinleme (`OrderEventListener`):** `ecommerce-core-api` tarafından `order.exchange` üzerine yayınlanan `OrderCreatedEvent` mesajını `order.created.queue` üzerinden tüketir (hatalı mesajlar `order.dlx` dead-letter exchange'ine yönlendirilir).
 2. **Idempotency & Ödeme İşleme (`PaymentService`):** `payments` tablosundaki `UNIQUE(order_id)` kısıtı ve uygulama seviyesi kontrollerle mükerrer çekimi engeller; ödeme sonucunu ve outbox kaydını tek ACID transaction içinde yazar.
@@ -124,29 +124,29 @@ mvn spring-boot:run
    - **Başarılı Ödeme (`payment.completed`):** Sipariş onay akışını tetikler.
    - **Başarısız Ödeme (`payment.failed`):** **Saga Compensation** mekanizmasını devreye alarak ayrılan stokların geri bırakılmasını sağlar.
 
-### 🐇 RabbitMQ Mesajlaşma Topolojisi (`RabbitMQConfig`)
+### RabbitMQ Mesajlaşma Topolojisi (`RabbitMQConfig`)
 
 | Yön | Exchange | Kuyruk | Routing Key | DLX / Açıklama |
 | :--- | :--- | :--- | :--- | :--- |
-| **Tüketim** | `order.exchange` | `order.created.queue` | `order.created.routingKey` | Hatalı mesajları `order.dlx` (`order.created.dlq.routingKey`) kuyruğuna aktarır |
+| **Tüketim** | `order.exchange` | `order.created.queue` | `order.created.routingKey` | Hatalı mesajları `order.dlx` üzerine<br>(`order.created.dlq.routingKey`) yönlendirir |
 | **Yayın** | `payment.exchange` | `payment.completed.queue` | `payment.completed` | Ödeme onaylandığında Outbox relay tarafından yayınlanır |
 | **Yayın** | `payment.exchange` | `payment.failed.queue` | `payment.failed` | `ecommerce-core-api` tarafında Saga stok geri alımını tetikler |
 
 - **Serileştirme & İzleme:** ISO-8601 tarih formatlı `Jackson2JsonMessageConverter` ve Micrometer gözlemlenebilirliği (observation) etkin `RabbitTemplate` kullanılır.
 
-### 🗄️ Veritabanı Şeması (`V1__init_payment_schema.sql`)
+### Veritabanı Şeması (`V1__init_payment_schema.sql`)
 
 - **`payments`:** `order_id` (`BIGINT NOT NULL UNIQUE` — veritabanı seviyesinde idempotency), `user_email`, `amount`, `status`, `provider_reference`, `failure_reason` ve zaman damgalarını tutar (`status` indeksli).
 - **`outbox_events`:** `aggregate_type`, `aggregate_id`, `event_type`, `exchange_name`, `routing_key`, `payload`, `trace_context`, `status`, `retry_count`, `last_error`, `created_at` ve `published_at` kolonlarını içerir (`(status, created_at)` bileşik indeksli).
 
-### ✨ Öne Çıkan Mimari Özellikler
+### Öne Çıkan Mimari Özellikler
 
 - **Transactional Outbox & Scheduled Relay:** Broker kesintilerinde dahi mesaj kaybını önleyen *at-least-once* teslimat garantisi ve hata tekrar (`retry_count`) takibi.
 - **Saga Compensation Desteği:** Ödeme başarısız olduğunda dağıtık geri alma (rollback) akışını başlatan telafi olayları.
 - **Flyway & Katı Şema Doğrulaması:** `V1__init_payment_schema.sql` migrasyonları ve `ddl-auto: validate` + `open-in-view: false` yapılandırması.
 - **Gözlemlenebilirlik (Observability):** Prometheus uyumlu `/actuator/prometheus` metrikleri ve `/actuator/health` sağlık kontrolleri.
 
-### ⚙️ Yapılandırma ve Ortam Değişkenleri
+### Yapılandırma ve Ortam Değişkenleri
 
 | Değişken | Varsayılan | Açıklama |
 | :--- | :--- | :--- |
@@ -160,7 +160,7 @@ mvn spring-boot:run
 | `REDIS_HOST` | `localhost` | Redis sunucu adresi |
 | `REDIS_PORT` | `6379` | Redis portu |
 
-### 🛠️ Kurulum ve Çalıştırma
+### Kurulum ve Çalıştırma
 
 #### Ön Gereksinimler
 - **Java 21+** & **Maven 3.9+**
