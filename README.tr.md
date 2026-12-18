@@ -27,7 +27,7 @@
 
 ```mermaid
 graph TD
-    CoreAPI["ecommerce-core-api :8081"] -->|"OrderCreatedEvent<br/>(order.exchange)"| OrderQueue["order.created.queue"]
+    CoreAPI["ecommerce-core-api :8081"] -->|"OrderCreatedEvent<br/>(order.exchange)"| OrderQueue["payment.order.created.queue"]
     OrderQueue -.->|"Hata / Poison Pill"| DLX["order.dlx<br/>(Dead-Letter Exchange)"]
 
     OrderQueue -->|"AMQP Tüketimi"| Listener["OrderEventListener & PaymentService<br/>Idempotency Kontrolü: UNIQUE(order_id)"]
@@ -57,7 +57,7 @@ graph TD
 
 | Yön | Exchange & Routing Key | Kuyruk | DLX / Açıklama |
 | :--- | :--- | :--- | :--- |
-| **Tüketim** | `order.exchange`<br>`order.created.routingKey` | `order.created.queue` | Hatalı mesajları `order.dlx` üzerine (`order.created.dlq.routingKey`) yönlendirir |
+| **Tüketim** | `order.exchange`<br>`order.created.routingKey` | `payment.order.created.queue` | Hatalı mesajları `order.dlx` üzerine (`payment.order.created.dlq.routingKey`) yönlendirir |
 | **Yayın** | `payment.exchange`<br>`payment.completed` | `payment.completed.queue` | Ödeme onaylandığında Outbox relay tarafından yayınlanır |
 | **Yayın** | `payment.exchange`<br>`payment.failed` | `payment.failed.queue` | `ecommerce-core-api` tarafında Saga stok geri alımını tetikler |
 

@@ -27,7 +27,7 @@ Event-driven payment processing microservice built with **Java 21**, **Spring Bo
 
 ```mermaid
 graph TD
-    CoreAPI["ecommerce-core-api :8081"] -->|"OrderCreatedEvent<br/>(order.exchange)"| OrderQueue["order.created.queue"]
+    CoreAPI["ecommerce-core-api :8081"] -->|"OrderCreatedEvent<br/>(order.exchange)"| OrderQueue["payment.order.created.queue"]
     OrderQueue -.->|"On Failure / Poison Pill"| DLX["order.dlx<br/>(Dead-Letter Exchange)"]
 
     OrderQueue -->|"AMQP Consume"| Listener["OrderEventListener & PaymentService<br/>Idempotency Check: UNIQUE(order_id)"]
@@ -57,7 +57,7 @@ graph TD
 
 | Direction | Exchange & Routing Key | Queue | DLX / Notes |
 | :--- | :--- | :--- | :--- |
-| **Consume** | `order.exchange`<br>`order.created.routingKey` | `order.created.queue` | Routes failures to `order.dlx` (`order.created.dlq.routingKey`) |
+| **Consume** | `order.exchange`<br>`order.created.routingKey` | `payment.order.created.queue` | Routes failures to `order.dlx` (`payment.order.created.dlq.routingKey`) |
 | **Publish** | `payment.exchange`<br>`payment.completed` | `payment.completed.queue` | Published via Outbox relay on payment success |
 | **Publish** | `payment.exchange`<br>`payment.failed` | `payment.failed.queue` | Triggers Saga stock rollback in `ecommerce-core-api` |
 

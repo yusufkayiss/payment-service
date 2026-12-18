@@ -16,8 +16,13 @@ public class RabbitMQConfig {
 
     // --- Gelen Sipariş Eventi (ecommerce-core-api'den gelir) ---
     public static final String ORDER_EXCHANGE = "order.exchange";
-    public static final String ORDER_CREATED_QUEUE = "order.created.queue";
+    public static final String ORDER_CREATED_QUEUE = "payment.order.created.queue";
     public static final String ORDER_CREATED_ROUTING_KEY = "order.created.routingKey";
+
+    // --- Dead Letter Exchange & Queue (payment-service'e özel) ---
+    public static final String ORDER_DLX = "order.dlx";
+    public static final String ORDER_CREATED_DLQ = "payment.order.created.dlq";
+    public static final String ORDER_CREATED_DLQ_ROUTING_KEY = "payment.order.created.dlq.routingKey";
 
     // --- Giden Ödeme Eventleri (ecommerce-core-api'ye gider) ---
     public static final String PAYMENT_EXCHANGE = "payment.exchange";
@@ -34,8 +39,8 @@ public class RabbitMQConfig {
     @Bean
     public Queue orderCreatedQueue() {
         return QueueBuilder.durable(ORDER_CREATED_QUEUE)
-                .withArgument("x-dead-letter-exchange", "order.dlx")
-                .withArgument("x-dead-letter-routing-key", "order.created.dlq.routingKey")
+                .withArgument("x-dead-letter-exchange", ORDER_DLX)
+                .withArgument("x-dead-letter-routing-key", ORDER_CREATED_DLQ_ROUTING_KEY)
                 .build();
     }
 
@@ -44,6 +49,23 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(orderCreatedQueue)
                 .to(orderExchange)
                 .with(ORDER_CREATED_ROUTING_KEY);
+    }
+
+    @Bean
+    public TopicExchange orderDeadLetterExchange() {
+        return new TopicExchange(ORDER_DLX);
+    }
+
+    @Bean
+    public Queue orderCreatedDlq() {
+        return QueueBuilder.durable(ORDER_CREATED_DLQ).build();
+    }
+
+    @Bean
+    public Binding orderCreatedDlqBinding(Queue orderCreatedDlq, TopicExchange orderDeadLetterExchange) {
+        return BindingBuilder.bind(orderCreatedDlq)
+                .to(orderDeadLetterExchange)
+                .with(ORDER_CREATED_DLQ_ROUTING_KEY);
     }
 
     @Bean
