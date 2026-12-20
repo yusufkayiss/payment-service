@@ -1,4 +1,9 @@
 package com.ecommerce.payment.service;
+import java.util.Map;
+import java.util.HashMap;
+import org.springframework.beans.factory.annotation.Autowired;
+import io.micrometer.tracing.propagation.Propagator;
+import io.micrometer.tracing.Tracer;
 
 import com.ecommerce.payment.config.RabbitMQConfig;
 import com.ecommerce.payment.dto.event.OrderCreatedEvent;
@@ -23,7 +28,6 @@ import java.util.UUID;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class PaymentService {
 
     private static final BigDecimal MAX_LIMIT = new BigDecimal("10000.00");
@@ -31,6 +35,29 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final OutboxEventRepository outboxEventRepository;
     private final ObjectMapper objectMapper;
+    private final Tracer tracer;
+    private final Propagator propagator;
+
+    public PaymentService(
+            PaymentRepository paymentRepository,
+            OutboxEventRepository outboxEventRepository,
+            ObjectMapper objectMapper) {
+        this(paymentRepository, outboxEventRepository, objectMapper, null, null);
+    }
+
+    @Autowired
+    public PaymentService(
+            PaymentRepository paymentRepository,
+            OutboxEventRepository outboxEventRepository,
+            ObjectMapper objectMapper,
+            Tracer tracer,
+            Propagator propagator) {
+        this.paymentRepository = paymentRepository;
+        this.outboxEventRepository = outboxEventRepository;
+        this.objectMapper = objectMapper;
+        this.tracer = tracer;
+        this.propagator = propagator;
+    }
 
     @Transactional
     public void processOrderPayment(OrderCreatedEvent event) {
@@ -124,12 +151,30 @@ public class PaymentService {
                     .exchangeName(RabbitMQConfig.PAYMENT_EXCHANGE)
                     .routingKey(routingKey)
                     .payload(jsonPayload)
+                    .traceContext(captureTraceContext())
                     .status(OutboxStatus.PENDING)
                     .build();
 
             outboxEventRepository.save(outboxEvent);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Failed to serialize outbox event payload for " + eventType, e);
+        }
+    }
+
+    private String captureTraceContext() {
+        if (tracer == null || propagator == null || tracer.currentSpan() == null) {
+            return null;
+        }
+        Map<String, String> carrier = new HashMap<>();
+        propagator.inject(tracer.currentSpan().context(), carrier, Map::put);
+        if (carrier.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(carrier);
+        } catch (JsonProcessingException e) {
+            log.warn("Failed to serialize trace context: {}", e.getMessage());
+            return null;
         }
     }
 }
