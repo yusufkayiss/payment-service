@@ -1,34 +1,38 @@
 package com.ecommerce.payment.service;
-import java.util.Map;
-import java.util.Collections;
-import org.springframework.beans.factory.annotation.Autowired;
-import io.micrometer.tracing.propagation.Propagator;
-import io.micrometer.tracing.Tracer;
-import io.micrometer.tracing.Span;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import com.ecommerce.payment.entity.OutboxEvent;
 import com.ecommerce.payment.entity.OutboxStatus;
 import com.ecommerce.payment.repository.OutboxEventRepository;
-import lombok.RequiredArgsConstructor;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.core.ReturnedMessage;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
 public class OutboxRelayService {
 
     private static final int MAX_RETRY_COUNT = 5;
+    private static final long CONFIRM_TIMEOUT_SECONDS = 5L;
 
     private final OutboxEventRepository outboxEventRepository;
     private final RabbitTemplate rabbitTemplate;
@@ -60,7 +64,7 @@ public class OutboxRelayService {
     @Transactional
     public void publishPendingEvents() {
         List<OutboxEvent> pendingEvents = outboxEventRepository
-                .findTop50ByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING);
+                .findTop50ForUpdateSkipLocked(OutboxStatus.PENDING.name());
 
         if (pendingEvents.isEmpty()) {
             return;
@@ -94,7 +98,7 @@ public class OutboxRelayService {
                         (props, key, value) -> props.setHeader(key, value));
             }
 
-            rabbitTemplate.send(event.getExchangeName(), event.getRoutingKey(), message);
+            publishWithConfirm(event.getExchangeName(), event.getRoutingKey(), message);
 
             event.setStatus(OutboxStatus.PUBLISHED);
             event.setPublishedAt(LocalDateTime.now());
@@ -108,7 +112,7 @@ public class OutboxRelayService {
             if (relaySpan != null) {
                 relaySpan.error(ex);
             }
-            int nextRetry = event.getRetryCount() + 1;
+            int nextRetry = (event.getRetryCount() == null ? 0 : event.getRetryCount()) + 1;
             event.setRetryCount(nextRetry);
             event.setLastError(ex.getMessage());
 
@@ -125,6 +129,34 @@ public class OutboxRelayService {
             if (relaySpan != null) {
                 relaySpan.end();
             }
+        }
+    }
+
+    private void publishWithConfirm(String exchangeName, String routingKey, Message message) {
+        CorrelationData correlationData = new CorrelationData(UUID.randomUUID().toString());
+        rabbitTemplate.send(exchangeName, routingKey, message, correlationData);
+
+        CorrelationData.Confirm confirm;
+        try {
+            confirm = correlationData.getFuture().get(CONFIRM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("RabbitMQ publisher confirm interrupted", e);
+        } catch (Exception e) {
+            throw new IllegalStateException("RabbitMQ publisher confirm failed: " + e.getMessage(), e);
+        }
+
+        if (correlationData.getReturned() != null) {
+            ReturnedMessage returned = correlationData.getReturned();
+            throw new IllegalStateException(String.format(
+                    "RabbitMQ message returned as unroutable. exchange=%s, routingKey=%s, replyCode=%d, replyText=%s",
+                    returned.getExchange(), returned.getRoutingKey(), returned.getReplyCode(), returned.getReplyText()
+            ));
+        }
+
+        if (confirm == null || !confirm.isAck()) {
+            throw new IllegalStateException("RabbitMQ broker NACK received. reason=" +
+                    (confirm != null ? confirm.getReason() : "null confirm"));
         }
     }
 
