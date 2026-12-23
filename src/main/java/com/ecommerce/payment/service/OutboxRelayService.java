@@ -3,7 +3,8 @@ package com.ecommerce.payment.service;
 import com.ecommerce.payment.entity.OutboxEvent;
 import com.ecommerce.payment.entity.OutboxStatus;
 import com.ecommerce.payment.repository.OutboxEventRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.propagation.Propagator;
@@ -43,7 +44,7 @@ public class OutboxRelayService {
     public OutboxRelayService(
             OutboxEventRepository outboxEventRepository,
             RabbitTemplate rabbitTemplate) {
-        this(outboxEventRepository, rabbitTemplate, new ObjectMapper(), null, null);
+        this(outboxEventRepository, rabbitTemplate, JsonMapper.builder().build(), null, null);
     }
 
     @Autowired
@@ -55,7 +56,7 @@ public class OutboxRelayService {
             Propagator propagator) {
         this.outboxEventRepository = outboxEventRepository;
         this.rabbitTemplate = rabbitTemplate;
-        this.objectMapper = (objectMapper != null ? objectMapper : new ObjectMapper());
+        this.objectMapper = (objectMapper != null ? objectMapper : JsonMapper.builder().build());
         this.tracer = tracer;
         this.propagator = propagator;
     }
