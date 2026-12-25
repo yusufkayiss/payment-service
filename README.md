@@ -4,11 +4,11 @@
 
 [![Java CI with Maven](https://github.com/yusufkayiss/payment-service/actions/workflows/maven.yml/badge.svg?branch=main)](https://github.com/yusufkayiss/payment-service/actions/workflows/maven.yml)
 ![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.0-brightgreen?logo=springboot)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.1-brightgreen?logo=springboot)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15%2B-336791?logo=postgresql&logoColor=white)
 ![RabbitMQ](https://img.shields.io/badge/RabbitMQ-Topic%20%26%20DLX-FF6600?logo=rabbitmq)
 
-Event-driven payment processing microservice built with **Java 21**, **Spring Boot 3.2**, **PostgreSQL**, and **RabbitMQ**.
+Event-driven payment processing microservice built with **Java 21**, **Spring Boot 4.2.1**, **PostgreSQL**, and **RabbitMQ**.
 
 ## Overview
 
@@ -18,10 +18,10 @@ Event-driven payment processing microservice built with **Java 21**, **Spring Bo
 
 | Service | Repository | Port | Stack & Responsibility |
 | :--- | :--- | :---: | :--- |
-| **API Gateway** | [`api-gateway`](https://github.com/yusufkayiss/api-gateway) | `8080` | `Java 21`, `Spring Cloud Gateway`, `Redis`, `Resilience4j`<br>Central entry point, JWT validation, `X-User-Id` propagation, Rate Limiting & Circuit Breaker. |
-| **Core Domain API** | [`ecommerce-core-api`](https://github.com/yusufkayiss/ecommerce-core-api) | `8081` | `Java 17`, `Spring Boot 3.2`, `PostgreSQL`, `Redis`, `Elasticsearch`, `RabbitMQ`<br>Auth/RBAC, Catalog, Search, Cart, Transactional Outbox & Saga Inventory Orchestrator. |
-| **Notification Service** | [`notification-service`](https://github.com/yusufkayiss/notification-service) | `8082` | `Java 21`, `Spring Boot 4.1`, `RabbitMQ`, `Brave/Zipkin`<br>Asynchronous consumer listening to order events for notification logging and simulated email dispatch. |
-| **Payment Service** | [`payment-service`](https://github.com/yusufkayiss/payment-service) | `8083` | `Java 21`, `Spring Boot 3.2`, `PostgreSQL`, `Flyway`, `RabbitMQ`<br>Idempotent payment processing, Transactional Outbox & Saga compensation events. |
+| **API Gateway** | [`api-gateway`](https://github.com/yusufkayiss/api-gateway) | `8080` | `Java 21`, `Spring Boot 4.2.1`, `Spring Cloud Gateway 2026.0.1`, `Redis`, `Resilience4j`<br>Central entry point, JWT validation, `X-User-Id` propagation, Rate Limiting & Circuit Breaker. |
+| **Core Domain API** | [`ecommerce-core-api`](https://github.com/yusufkayiss/ecommerce-core-api) | `8081` | `Java 21`, `Spring Boot 4.2.1`, `PostgreSQL`, `Redis`, `Elasticsearch`, `RabbitMQ`<br>Auth/RBAC, Catalog, Search, Cart, Transactional Outbox & Saga Inventory Orchestrator. |
+| **Notification Service** | [`notification-service`](https://github.com/yusufkayiss/notification-service) | `8082` | `Java 21`, `Spring Boot 4.2.1`, `RabbitMQ`, `Brave/Zipkin`<br>Asynchronous consumer listening to order events for notification logging and simulated email dispatch. |
+| **Payment Service** | [`payment-service`](https://github.com/yusufkayiss/payment-service) | `8083` | `Java 21`, `Spring Boot 4.2.1`, `PostgreSQL`, `Flyway`, `RabbitMQ`<br>Idempotent payment processing, Transactional Outbox & Saga compensation events. |
 
 ## Event-Driven Saga & Outbox Flow
 
@@ -92,7 +92,7 @@ graph TD
 
 ## Getting Started
 
-> **Note:** `payment-service` does not currently have a `Dockerfile` and is not yet included in `ecommerce-core-api/compose.yaml`. Run it locally as shown below.
+> **Note:** `payment-service` includes a `Dockerfile` and is orchestrated in `ecommerce-core-api/compose.yaml`. To run it standalone locally, follow the steps below.
 
 ### Prerequisites
 - **Java 21+** & **Maven 3.9+**
