@@ -55,12 +55,13 @@ graph TD
 
 ## RabbitMQ Messaging Topology (`RabbitMQConfig`)
 
-| Direction | Exchange & Routing Key | Queue | DLX / Notes |
+| Direction | Exchange & Routing Key | Queue | Notes |
 | :--- | :--- | :--- | :--- |
-| **Consume** | `order.exchange`<br>`order.created.routingKey` | `payment.order.created.queue` | Routes failures to `order.dlx` (`payment.order.created.dlq.routingKey`) |
-| **Publish** | `payment.exchange`<br>`payment.completed` | `payment.completed.queue` | Published via Outbox relay on payment success |
+| **Consume** | `order.exchange`<br>`order.created.routingKey` | `payment.order.created.queue` | Failures route to `order.dlx` (DLQ) |
+| **Publish** | `payment.exchange`<br>`payment.completed` | `payment.completed.queue` | Published via Outbox relay on success |
 | **Publish** | `payment.exchange`<br>`payment.failed` | `payment.failed.queue` | Triggers Saga stock rollback in `ecommerce-core-api` |
 
+- **Dead-Letter Routing:** Failed or poison messages from `payment.order.created.queue` route to `order.dlx` with routing key `payment.order.created.dlq.routingKey`.
 - **Serialization & Tracing:** Uses `Jackson2JsonMessageConverter` (ISO-8601 timestamps, inferred type precedence) and Micrometer observation-enabled `RabbitTemplate`.
 
 ## Database Schema (`V1__init_payment_schema.sql`)
