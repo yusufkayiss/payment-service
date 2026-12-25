@@ -8,20 +8,20 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15%2B-336791?logo=postgresql&logoColor=white)
 ![RabbitMQ](https://img.shields.io/badge/RabbitMQ-Topic%20%26%20DLX-FF6600?logo=rabbitmq)
 
-**Java 21**, **Spring Boot 4.2.1**, **PostgreSQL** ve **RabbitMQ** ile geliştirilmiş olay güdümlü ödeme mikroservisi.
+**Java 21**, **Spring Boot 4.2.1**, **PostgreSQL** ve **RabbitMQ** ile geliştirilmiş olay güdümlü (event-driven) ödeme işleme mikroservisi.
 
 ## Genel Bakış
 
-`payment-service`, dağıtık e-ticaret mikroservis mimarisinde sipariş oluşturma olaylarını (`OrderCreatedEvent`) asenkron olarak dinleyip ödeme süreçlerini yöneten servistir. Veritabanı ile mesaj kuyruğu (RabbitMQ) arasında oluşabilecek veri tutarsızlıklarını (dual-write problemini) önlemek amacıyla **Transactional Outbox** desenini kullanır; ödeme kaydı ve yayınlanacak olay tek bir PostgreSQL ACID transaction'ı içinde yazılır ve zamanlanmış relay mekanizması ile kuyruğa aktarılır.
+`payment-service`, dağıtık e-ticaret mimarisinde sipariş oluşturma olaylarıyla tetiklenen asenkron ödeme işlemlerini yürütür. Veritabanı ile mesaj kuyruğu arasındaki çift yazım (dual-write) tutarsızlıklarını ortadan kaldırmak için ödeme durumu güncellemelerini ve dışarı giden domain olaylarını **Transactional Outbox** deseniyle tek bir yerel PostgreSQL transaction'ı içinde atomik olarak kaydeder; zamanlanmış bir relay servisi de bu olayları güvenilir biçimde **RabbitMQ** üzerine yayınlayarak akışın ilerlemesini veya **Saga telafi (compensation)** mekanizmasını tetikler.
 
 ## Mikroservis Ekosistemi
 
-| Servis | GitHub Deposu | Port | Teknoloji Yığını & Sorumluluk |
+| Servis | Depo | Port | Teknoloji Yığını & Sorumluluk |
 | :--- | :--- | :---: | :--- |
-| **API Gateway** | [`api-gateway`](https://github.com/yusufkayiss/api-gateway) | `8080` | `Java 21`, `Spring Boot 4.2.1`, `Spring Cloud Gateway 2026.0.1`, `Redis`, `Resilience4j`<br>Tek giriş noktası, JWT doğrulama, `X-User-Id` enjeksiyonu, Rate Limiting ve Circuit Breaker. |
-| **Core Domain API** | [`ecommerce-core-api`](https://github.com/yusufkayiss/ecommerce-core-api) | `8081` | `Java 21`, `Spring Boot 4.2.1`, `PostgreSQL`, `Redis`, `Elasticsearch`, `RabbitMQ`<br>Auth/RBAC, Katalog, Arama, Sepet, Transactional Outbox ve Saga Stok Orkestratörü. |
-| **Notification Service** | [`notification-service`](https://github.com/yusufkayiss/notification-service) | `8082` | `Java 21`, `Spring Boot 4.2.1`, `RabbitMQ`, `Brave/Zipkin`<br>Sipariş olaylarını dinleyip bildirim loglama ve simüle e-posta akışı. |
-| **Payment Service** | [`payment-service`](https://github.com/yusufkayiss/payment-service) | `8083` | `Java 21`, `Spring Boot 4.2.1`, `PostgreSQL`, `Flyway`, `RabbitMQ`<br>Idempotent ödeme işleme, Transactional Outbox ve Saga telafi (compensation) olayları. |
+| **API Gateway** | [`api-gateway`](https://github.com/yusufkayiss/api-gateway) | `8080` | `Java 21`, `Spring Boot 4.2.1`, `Spring Cloud Gateway 2026.0.1`, `Redis`, `Resilience4j`<br>Merkezi giriş noktası, JWT doğrulama, `X-User-Id` iletimi, Rate Limiting ve Circuit Breaker. |
+| **Core Domain API** | [`ecommerce-core-api`](https://github.com/yusufkayiss/ecommerce-core-api) | `8081` | `Java 21`, `Spring Boot 4.2.1`, `PostgreSQL`, `Redis`, `Elasticsearch`, `RabbitMQ`<br>Kimlik doğrulama/RBAC, Katalog, Arama, Sepet, Transactional Outbox ve Saga Stok Orkestratörü. |
+| **Notification Service** | [`notification-service`](https://github.com/yusufkayiss/notification-service) | `8082` | `Java 21`, `Spring Boot 4.2.1`, `RabbitMQ`, `Brave/Zipkin`<br>Sipariş olaylarını dinleyerek bildirim loglaması ve simüle e-posta gönderimi yapan asenkron consumer. |
+| **Payment Service** | [`payment-service`](https://github.com/yusufkayiss/payment-service) | `8083` | `Java 21`, `Spring Boot 4.2.1`, `PostgreSQL`, `Flyway`, `RabbitMQ`<br>İdempotent ödeme işleme, Transactional Outbox ve Saga telafi olayları. |
 
 ## Olay Güdümlü Saga & Outbox Akışı
 
@@ -39,13 +39,13 @@ graph TD
     end
 
     Listener --> Tx
-    OutboxTable -->|"Tarama (status, created_at)"| Relay["OutboxRelayService<br/>(@Scheduled Relay)"]
+    OutboxTable -->|"Poll (status, created_at)"| Relay["OutboxRelayService<br/>(@Scheduled Relay)"]
 
     Relay -->|"payment.completed"| CompletedQ["payment.completed.queue"]
     Relay -->|"payment.failed"| FailedQ["payment.failed.queue"]
 
-    CompletedQ -->|"Sipariş Onayı"| CoreSync["ecommerce-core-api :8081<br/>Sipariş Durumu & Saga Stok Telafisi"]
-    FailedQ -->|"Stok Geri Alımı"| CoreSync
+    CompletedQ -->|"Siparişi Onayla"| CoreSync["ecommerce-core-api :8081<br/>Sipariş Durumu & Saga Rollback"]
+    FailedQ -->|"Stok İadesi"| CoreSync
 
     style Tx fill:#161b22,stroke:#30363d,stroke-width:1.5px,color:#e6edf3
     style DLX fill:#4c1d1d,stroke:#ef4444,color:#fff
@@ -55,59 +55,60 @@ graph TD
 
 ## RabbitMQ Mesajlaşma Topolojisi (`RabbitMQConfig`)
 
-| Yön | Exchange & Routing Key | Kuyruk | DLX / Açıklama |
+| Yön | Exchange & Routing Key | Kuyruk | Notlar |
 | :--- | :--- | :--- | :--- |
-| **Tüketim** | `order.exchange`<br>`order.created.routingKey` | `payment.order.created.queue` | Hatalı mesajları `order.dlx` üzerine (`payment.order.created.dlq.routingKey`) yönlendirir |
-| **Yayın** | `payment.exchange`<br>`payment.completed` | `payment.completed.queue` | Ödeme onaylandığında Outbox relay tarafından yayınlanır |
-| **Yayın** | `payment.exchange`<br>`payment.failed` | `payment.failed.queue` | `ecommerce-core-api` tarafında Saga stok geri alımını tetikler |
+| **Consume** | `order.exchange`<br>`order.created.routingKey` | `payment.order.created.queue` | Hatalar `order.dlx` (DLQ) üzerine yönlenir |
+| **Publish** | `payment.exchange`<br>`payment.completed` | `payment.completed.queue` | Başarılı ödemede Outbox relay ile yayınlanır |
+| **Publish** | `payment.exchange`<br>`payment.failed` | `payment.failed.queue` | `ecommerce-core-api` içinde Saga stok geri alımını tetikler |
 
-- **Serileştirme & İzleme:** ISO-8601 tarih formatlı `Jackson2JsonMessageConverter` ve Micrometer gözlemlenebilirliği (observation) etkin `RabbitTemplate` kullanılır.
+- **Dead-Letter Yönlendirmesi:** `payment.order.created.queue` kuyruğunda başarısız olan veya bozuk (poison) mesajlar `payment.order.created.dlq.routingKey` routing key'i ile `order.dlx` üzerine yönlendirilir.
+- **Serileştirme & İzleme:** `Jackson2JsonMessageConverter` (ISO-8601 zaman damgaları, çıkarsanan tip önceliği) ve Micrometer gözlemlenebilirliği etkin `RabbitTemplate` kullanılır.
 
 ## Veritabanı Şeması (`V1__init_payment_schema.sql`)
 
-| Tablo | Temel Kolonlar | Kısıtlar & İndeksler | Amaç |
+| Tablo | Temel Sütunlar | Kısıtlar & İndeksler | Amaç |
 | :--- | :--- | :--- | :--- |
-| **`payments`** | `order_id`, `user_email`, `amount`, `status`, `provider_reference`, `failure_reason`, zaman damgaları | `order_id BIGINT NOT NULL UNIQUE`, `status` indeksi | Veritabanı seviyesinde idempotency sağlar ve ödeme durumunu tutar |
-| **`outbox_events`** | `aggregate_type`, `aggregate_id`, `event_type`, `exchange_name`, `routing_key`, `payload`, `trace_context`, `status`, `retry_count`, `last_error`, `created_at`, `published_at` | `(status, created_at)` bileşik indeksi | Zamanlanmış relay taraması için transaksiyonel olay kayıtlarını tutar |
+| **`payments`** | `order_id`, `user_email`, `amount`, `status`, `provider_reference`, `failure_reason`, denetim zaman damgaları | `order_id BIGINT NOT NULL UNIQUE`, `status` indeksi | Veritabanı düzeyinde idempotency sağlar ve ödeme yaşam döngüsünü izler |
+| **`outbox_events`** | `aggregate_type`, `aggregate_id`, `event_type`, `exchange_name`, `routing_key`, `payload`, `trace_context`, `status`, `retry_count`, `last_error`, `created_at`, `published_at` | `(status, created_at)` bileşik indeksi | Zamanlanmış relay taraması için transactional domain olaylarını saklar |
 
-## Öne Çıkan Mimari Özellikler
+## Öne Çıkan Mühendislik Özellikleri
 
-- **Transactional Outbox & Scheduled Relay (`OutboxEvent` & `OutboxRelayService`):** Broker kesintilerinde dahi mesaj kaybını önleyen *at-least-once* teslimat garantisi ve hata tekrar (`retry_count`) takibi sağlar.
-- **Saga Choreography & Compensation:** Ödeme başarısız olduğunda `PaymentFailedEvent` yayınlayarak `ecommerce-core-api` üzerinde ayrılan stokların otomatik geri alınmasını (rollback) ve siparişin iptal edilmesini tetikler.
-- **Idempotent Olay Tüketimi:** Hem uygulama katmanında hem de veritabanı seviyesinde (`UNIQUE(order_id)`) mükerrer mesaj koruması uygulayarak tekrar iletilen RabbitMQ mesajlarının çift tahsilat yapmasını engeller.
-- **Flyway & Katı Şema Doğrulaması:** `V1__init_payment_schema.sql` migrasyonları ve `ddl-auto: validate` + `open-in-view: false` yapılandırması ile şema tutarlılığını korur.
-- **Gözlemlenebilirlik (Observability):** Micrometer üzerinden Prometheus uyumlu `/actuator/prometheus`, `/actuator/health` ve `/actuator/info` metrikleri ile Brave/Zipkin dağıtık izleme desteği sunar.
+- **Transactional Outbox Deseni (`OutboxEvent` & `OutboxRelayService`):** `PaymentCompletedEvent` ve `PaymentFailedEvent` olaylarını `Payment` kaydıyla aynı ACID transaction içinde `outbox_events` tablosuna yazarak en az bir kez (at-least-once) teslimat garantisi sağlar; `@EnableScheduling` arka plan relay'i ile tekrar deneme (retry) takibi yaparak broker erişilebilirliğinden ayrışır.
+- **Saga Koreografisi & Telafi (Compensation):** Reddedilen veya başarısız işlemlerde `PaymentFailedEvent` yayınlayarak `ecommerce-core-api` servisinin ayrılan stoku otomatik geri almasını ve siparişi iptal olarak işaretlemesini sağlar.
+- **İdempotent Olay Tüketimi:** Yeniden teslim edilen RabbitMQ mesajlarının bir siparişi iki kez tahsil etmemesi için hem uygulama hem de veritabanı (`UNIQUE(order_id)`) düzeyinde mükerrer işlem koruması uygular.
+- **Veritabanı Şema Yönetimi:** Flyway (`V1__init_payment_schema.sql`) ve katı Hibernate şema doğrulaması (`ddl-auto: validate`, `open-in-view: false`) ile yönetilir.
+- **Production Gözlemlenebilirliği:** Micrometer üzerinden `/actuator/health`, `/actuator/info` ve `/actuator/prometheus` metriklerini sunar; yapılandırılabilir Brave/Zipkin dağıtık izleme desteği içerir.
 
-## Yapılandırma ve Ortam Değişkenleri
+## Yapılandırma & Ortam Değişkenleri
 
 | Değişken | Varsayılan | Açıklama |
 | :--- | :---: | :--- |
 | `SERVER_PORT` | `8083` | HTTP sunucu portu |
 | `DB_USERNAME` | `postgres` | PostgreSQL kullanıcı adı (`jdbc:postgresql://localhost:5432/payment_db`) |
-| `DB_PASSWORD` | `postgres` | PostgreSQL parolası |
-| `RABBITMQ_HOST` | `localhost` | RabbitMQ sunucu adresi |
+| `DB_PASSWORD` | `postgres` | PostgreSQL şifresi |
+| `RABBITMQ_HOST` | `localhost` | RabbitMQ broker adresi |
 | `RABBITMQ_PORT` | `5672` | RabbitMQ AMQP portu |
 | `RABBITMQ_USERNAME` | `guest` | RabbitMQ kullanıcı adı |
-| `RABBITMQ_PASSWORD` | `guest` | RabbitMQ parolası |
+| `RABBITMQ_PASSWORD` | `guest` | RabbitMQ şifresi |
 
-## Kurulum ve Çalıştırma
+## Kurulum & Çalıştırma
 
-> **Not:** `payment-service` bir `Dockerfile` içerir ve `ecommerce-core-api/compose.yaml` dosyasına dahildir. Servisi tek başına lokal ortamda çalıştırmak için aşağıdaki adımları izleyebilirsiniz.
+> **Not:** `payment-service` bir `Dockerfile` içerir ve `ecommerce-core-api/compose.yaml` içinde orkestre edilir. Yerelde tek başına çalıştırmak için aşağıdaki adımları izleyebilirsiniz.
 
-### Ön Gereksinimler
+### Ön Koşullar
 - **Java 21+** & **Maven 3.9+**
 - **PostgreSQL 15+** (`CREATE DATABASE payment_db;`)
 - **RabbitMQ 3.12+**
 
-### Lokal Ortamda Çalıştırma
+### Yerelde Çalıştırma
 
 ```bash
 git clone https://github.com/yusufkayiss/payment-service.git
 cd payment-service
 
-# Derleme ve testler
+# Derleme ve testleri çalıştırma
 mvn clean verify
 
-# Servisi 8083 portunda başlatma
+# Mikroservisi 8083 portunda başlatma
 mvn spring-boot:run
 ```
